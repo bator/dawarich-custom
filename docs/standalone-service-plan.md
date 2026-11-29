@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); step 2 done (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -201,6 +201,40 @@ Each step ends in something checkable; nothing in CT 139 changes before step 6.
 The 03:30 feed-sync and 04:20/05:30 MÁV cron lines are gone (merged into the 11:30 job on
 2026-11-15; `Gtfs::SyncAllFeedsJob` downloads the feeds itself). The MOTIS refresh scripts were
 removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes the old chain.
+
+## Step 2 results (2026-11-29)
+
+- **Ported:** 151 files from `files/` (models, services, jobs, queries, serializers, rake tasks,
+  feed/match-case/Discord configs, locales) into `transit` (`9ff58ab`). Rails eager load is clean.
+- **Left out (they wrote into Dawarich; decisions 1a and 2):**
+  - `AccuracyGate` (job, rake);
+  - `TrackModeCorrections`, `Gtfs::TrackModes` (job, `gtfs:track_modes`);
+  - `Corridors::Snapper` (snap job, `corridors:snap`/`revert`).
+- **Kept with writes switched off:** the track pick writers `TrackPick::Copier`, `GtfsPoints` and
+  `Hider` stay, because the Discord pick flow and its tests use them. `TrackPick::Writes.enabled?`
+  is false, so their write methods return "nothing done".
+- **Dawarich tables become read-only replica models:**
+  - `User` (id, email, admin, status, names, deleted_at), `Point` (17 columns), `Track`,
+    `TrackSegment`, `Visit`, `Place`, `PointSource`, `Tag`, `Tagging`. They raise on any write.
+  - The login model is `Account` (table `accounts`). `current_user` is the linked Dawarich `User`.
+  - `users.settings` keys live in `transit_user_settings.data`.
+  - `Users::PrivacyZones` is reimplemented. Same algorithm, but seeded with this app's secret, so
+    the circle centres differ from Dawarich's.
+- **Schema:**
+  - The transit tables are the CT 139 `pg_dump -s` (`db/sql/20261129_transit_tables.sql`).
+  - Foreign keys to users, points and tracks are dropped, because logical replication does not
+    fire them.
+- **Gems added:** `chunky_png`, `csv`, `websocket-driver`, `with_advisory_lock`, all at the
+  CT 139 versions.
+- **Tests (`bin/transit-tests`):** 39 runs, 0 failures, 5 errors, 3 skips. All 8 need the
+  Dawarich users (track pick target and source accounts), so they wait for the replica in step 3.
+  The CT 139 baseline is 39/39.
+- **Import check:** `gtfs:import[szekesfehervar]` took 19 s for version 1 (54 655 stop times,
+  2 674 trips, 430 stops, 110 shapes).
+- **Step 3 must replace the GTFS tables wholesale:** `gtfs:seed_feeds` created the feed rows
+  here, so their ids differ from CT 139's.
+- **Not wired yet:** the Sidekiq cron schedule is empty, so nothing runs on its own before
+  step 4.
 
 ## Rollback
 
