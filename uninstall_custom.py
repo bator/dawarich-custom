@@ -24,8 +24,29 @@ version = (APP / ".app_version").read_text().strip() if (APP / ".app_version").e
 if version.lstrip("v") != base.lstrip("v"):
     sys.exit(f"app version {version} != overlay base {base}; refusing")
 
+APP_REAL = APP.resolve()
+
+
+def safe_target(rel: str) -> Path:
+    """APP/rel, refusing absolute or '..' paths and any symlink on the way (no writes outside APP)."""
+    p = Path(rel)
+    if p.is_absolute() or ".." in p.parts:
+        sys.exit(f"refusing manifest path {rel!r}")
+    target = APP / p
+    cur = APP
+    for part in p.parts:
+        cur = cur / part
+        if cur.is_symlink():
+            sys.exit(f"refusing symlink in path: {cur}")
+    if APP_REAL not in target.resolve().parents:
+        sys.exit(f"refusing path outside the app: {rel!r}")
+    return target
+
+
 patched = manifest["patched_files"]
 custom = manifest["custom_files"]
+for rel in patched + custom:
+    safe_target(rel)
 missing_base = [r for r in patched if not (REPO / "upstream" / base / r).is_file()]
 if missing_base:
     sys.exit(f"pristine copy missing for: {missing_base[:5]}")
@@ -45,16 +66,18 @@ with tarfile.open(bdir / "app-files.tar.gz", "w:gz") as tar:
 print(f"backup: {bdir}/app-files.tar.gz")
 
 for rel in patched:
-    dst = APP / rel
+    dst = safe_target(rel)
     st = dst.stat() if dst.exists() else None
-    shutil.copyfile(REPO / "upstream" / base / rel, dst)
+    tmp = dst.with_name(f".{dst.name}.uninstall-tmp")
+    shutil.copyfile(REPO / "upstream" / base / rel, tmp)  # a new file in the same directory
     if st:
-        os.chown(dst, st.st_uid, st.st_gid)
-        os.chmod(dst, st.st_mode & 0o7777)
+        os.chown(tmp, st.st_uid, st.st_gid)
+        os.chmod(tmp, st.st_mode & 0o7777)
+    os.replace(tmp, dst)  # replaces the entry itself, never writes through a link
 
 dirs = set()
 for rel in present_custom:
-    (APP / rel).unlink()
+    safe_target(rel).unlink()
     dirs.update(p for p in (APP / rel).parents if p != APP and APP in p.parents)
 removed_dirs = 0
 for d in sorted(dirs, key=lambda p: len(p.parts), reverse=True):
