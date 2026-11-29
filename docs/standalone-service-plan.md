@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); steps 2 and 3 done (results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29 (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -274,6 +274,28 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
   - The kept live ride is unaffected.
   - Fix: give the case `feed_key: volanbusz`, so it is skipped as `no_timetable` instead of
     graded.
+
+## Step 4 setup and first results (2026-11-29)
+
+- **CT 154 runs CT 139's schedule** (matching 03:00, feed sync 03:30, walk legs hourly,
+  corridors weekly), without track modes and corridor snap.
+- **Kept quiet:** Discord is switched off in the copied `gtfs_discord_settings` and there is no
+  bot token. Track pick has no `ENABLED` file.
+- **Non-secret `gtfs.env` keys** were copied by name.
+- **App time zone set to UTC, as in Dawarich.** Users without a timezone setting get UTC days on
+  both sides; this would have shifted users 4–7 otherwise.
+- **MÁV:** the pve 11:30 chain also imports into CT 154 after CT 139 succeeded
+  (`bin/import-mav`). A CT 154 failure only warns.
+- **Parity gate:** pve cron `transit-parity-check` at 12:45.
+  - It runs the matcher dry for yesterday on both CTs (`script/parity_day.rb`) and compares
+    user, feed, trip, start, end and confidence.
+  - Stored rides are compared for information only, because reviews happen on CT 139.
+  - Discord on a difference, on recovery, and at 7 clean days.
+- **90-day replay (2026-08-31 .. 11-28):** 90 days, 0 with a difference, 81 rides found by both
+  matchers. The plan's "90-day replay must match" condition is met.
+- **Still to come:** 7 clean days in a row from the daily check (first run 2026-11-30 for
+  11-29, so the earliest finish is the 2026-12-06 run). The first real run of the CT 154 MÁV
+  import is the next MÁV change at 11:30.
 
 ## Rollback
 
