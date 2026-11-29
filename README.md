@@ -1,5 +1,11 @@
 # dawarich-custom
 
+> **Retired on 2026-11-29.** The GTFS/transit, track pick and Discord code of this overlay now runs
+> as a standalone service: repo `transit` (OneDev), CT 154, https://transit.local.crusand.org. CT 139
+> runs vanilla Dawarich; the overlay was removed with `uninstall_custom.py`, its tables were dropped,
+> and the post-upgrade restore hook is disabled. Do not run `restore_custom.py` on CT 139 except as a
+> rollback of that cutover. Plan and history: `docs/standalone-service-plan.md`.
+
 Custom code on top of upstream [Dawarich](https://github.com/Freika/dawarich) 1.23.0.
 It matches recorded location history against Hungarian public-transport timetables (GTFS), and
 `restore_custom.py` puts it back after every community-script upgrade.

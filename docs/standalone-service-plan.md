@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 6 (cutover) done on 2026-11-29: transit is the live system, CT 139 runs vanilla Dawarich; step 7 open (results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, steps 6 (cutover) and 7 (clean-up) done on 2026-11-29: transit is the live system, CT 139 runs vanilla Dawarich, this repo is retired (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -374,6 +374,28 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
   - consider dropping `wal_level` back only if replication is ever removed (it is still needed);
   - archive this repo;
   - a public name for transit, so that Discord links work away from home.
+
+## Step 7: clean-up (2026-11-29)
+
+- **CT 139 database:**
+  - The 18 custom tables (GTFS, rides, walk legs, corridors, track pick copies, Discord) were
+    dropped.
+  - Their 21 `schema_migrations` rows were removed.
+  - The custom index `index_points_live_on_user_id_timestamp` (905 MB, coverage) was dropped
+    concurrently. Vanilla Dawarich uses `index_points_on_user_id_timestamp_lonlat`; the
+    migration in this repo can rebuild it.
+  - Size: 22 GB → 13 GB; CT 139 rootfs 69 % → 48 %.
+  - The data is in PBS `ct/139/2026-11-29T11:15:19Z`, and its live continuation is in CT 154.
+- **Checks:** Dawarich health 200, logged-in smoke 22/0, no pending migrations; publication
+  `transit_pub` intact, replication OK.
+- **This repo:** retired (README banner, tag `retired-2026-11-29`).
+- **Left as they are in CT 139** (no further use; can be removed or archived later):
+  - `/opt/dawarich/gtfs` (1.2 GB), `gtfs-feeds` (325 MB), `gtfs-transit` (134 MB);
+  - `/opt/dawarich/scripts`, `track-pick`, `accuracy-gate`, `gtfs.env`;
+  - `/opt/dawarich-osrm`, the `/opt/dawarich-custom` clone;
+  - the disabled units `dawarich-gtfs-discord-bot` and `dawarich-osrm-*`.
+- **Not done:** a public name for transit, so that Discord links work away from home. It needs a
+  separate decision (Cloudflare tunnel plus Keycloak).
 
 ## Rollback
 
