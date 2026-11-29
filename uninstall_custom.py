@@ -5,12 +5,17 @@ Patched files get their pristine upstream version back (/opt/dawarich-custom/ups
 custom-only files are removed. Everything touched is first saved in a tar under
 /var/lib/dawarich-custom/backup/<stamp>-uninstall/. The database (custom tables, migration
 versions) is not touched: that is step 7. Usage: uninstall_custom.py [--dry-run]
+
+Runs as root on CT 139, whose app tree is root's and has no untrusted local users; paths are
+checked (no absolute/'..', no symlinks, inside the app) but not held open by directory fd, so a
+concurrent attacker with write access to the app tree is out of scope.
 """
 import json
 import os
 import shutil
 import sys
 import tarfile
+import tempfile
 import time
 from pathlib import Path
 
@@ -68,12 +73,19 @@ print(f"backup: {bdir}/app-files.tar.gz")
 for rel in patched:
     dst = safe_target(rel)
     st = dst.stat() if dst.exists() else None
-    tmp = dst.with_name(f".{dst.name}.uninstall-tmp")
-    shutil.copyfile(REPO / "upstream" / base / rel, tmp)  # a new file in the same directory
-    if st:
-        os.chown(tmp, st.st_uid, st.st_gid)
-        os.chmod(tmp, st.st_mode & 0o7777)
-    os.replace(tmp, dst)  # replaces the entry itself, never writes through a link
+    # a fresh temp file in the same directory (mkstemp: O_CREAT|O_EXCL, no link followed), owner
+    # and mode set on the open fd, then renamed over the entry: never writes through a link
+    fd, tmp = tempfile.mkstemp(dir=dst.parent, prefix=f".{dst.name}.")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write((REPO / "upstream" / base / rel).read_bytes())
+            if st:
+                os.fchown(out.fileno(), st.st_uid, st.st_gid)
+                os.fchmod(out.fileno(), st.st_mode & 0o7777)
+        os.replace(tmp, dst)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 dirs = set()
 for rel in present_custom:
