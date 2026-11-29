@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 5 done: pages, day map, directions panel and corridor layer live on CT 154 (results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 6 (cutover) done on 2026-11-29: transit is the live system, CT 139 runs vanilla Dawarich; step 7 open (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -343,6 +343,37 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
   - Smoke: 14 paths, 0 failures.
 - **Next:** step 6 (cutover) after 7 clean parity days, at the earliest with the 2026-12-06
   run.
+
+## Step 6: cutover (2026-11-29)
+
+- **Bator's call:** cut over before the 7 clean parity days (90-day replay: no difference).
+- **Before:** track pick display built first (`TrackPick::Plan`). The pick now saves a plan and
+  the day map shows the picked device; nothing is copied into Dawarich. The corridor band was
+  taken off the day map at Bator's request.
+- **Moved to CT 154:**
+  - the Discord bot (`transit-discord-bot.service`);
+  - the daily track pick (pve 05:40 → `bin/track-pick-daily`; CT 139's 05:10 line commented
+    out);
+  - the MÁV import (`DAWARICH_MAV=1` restores the old CT 139 import);
+  - the Atlas feed sync (minipc, over SSH to pve).
+- **CT 139:**
+  - PBS `ct/139/2026-11-29T11:15:19Z`;
+  - `uninstall_custom.py`: 27 files back to pristine 1.24.0, 222 removed, backup
+    `/var/lib/dawarich-custom/backup/20261129-122011-uninstall/`;
+  - 6 Sidekiq cron jobs removed;
+  - restore hook `dawarich-osrm-restore.path` disabled;
+  - logged-in smoke 22/0.
+- **Parity cron:** disabled.
+- **Rollback of the cutover:**
+  1. Run `restore_custom.py` in CT 139 (it writes the overlay back) and re-enable the path unit.
+  2. Switch the Discord DB setting on there and off in CT 154; start the old bot, stop the new
+     one.
+  3. Revert the pve and minipc scripts from their `.bak-20261129-*` copies.
+- **Open (step 7):**
+  - drop the custom tables in CT 139 (about 8.6 GB GTFS plus the derived tables);
+  - consider dropping `wal_level` back only if replication is ever removed (it is still needed);
+  - archive this repo;
+  - a public name for transit, so that Discord links work away from home.
 
 ## Rollback
 
