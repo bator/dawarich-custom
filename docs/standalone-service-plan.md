@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29 (results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 5b (own map) in design (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -296,6 +296,33 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
 - **Still to come:** 7 clean days in a row from the daily check (first run 2026-11-30 for
   11-29, so the earliest finish is the 2026-12-06 run). The first real run of the CT 154 MÁV
   import is the next MÁV change at 11:30.
+
+## Step 5a: pages ported (2026-11-29)
+
+- **Ported pages:** `/transit` (rides), `/transit/stats` (overview: network, punctuality,
+  savings, commute), `/transit/coverage`, `/transit/feeds`, `/transit/discord` and
+  `/settings/transit`. They keep their Dawarich look and run in the service's own layout
+  (transit `2d4dc0d`).
+- **Old links still work:** `/transit/commute`, `devices`, `punctuality` and `savings` redirect
+  to their sections, as in Dawarich.
+- **Replaced Dawarich pieces:**
+  - `authenticate_user!`/`authenticate_admin!` now require a login linked to a Dawarich user
+    (admin pages: a Dawarich admin);
+  - `shared/page_header`;
+  - `rails_icons` with the same Lucide subset;
+  - importmap, Turbo and Stimulus;
+  - MapLibre 6.16.0 from `public/maplibre`;
+  - the basemap module: `TRANSIT_BASEMAP_URL`, the same Atlas Geoapify style Dawarich uses for
+    user 2.
+- **Data changes:**
+  - Settings are written to `transit_user_settings`.
+  - Coverage and device reports recognise track pick points through `track_pick_copies` and
+    tracker `track-pick-gtfs` (`Gtfs::TrackPickPoints`), because `raw_data` is not replicated.
+- **Checks:**
+  - `script/smoke_logged_in.rb`: 10 paths (plain and Turbo-Frame), 0 failures, no missing
+    translations.
+  - Screenshots desktop and 375 px in `~/Git/temp/transit-ui-20261129/`.
+  - Not checked in the app's browser pane: the WebGL network map (the pane has no WebGL).
 
 ## Rollback
 
