@@ -214,9 +214,11 @@ cases:
       Úrhida, Kossuth utca 65., 21 min late at 17:29. The jam split the ride (250 s pause)
       and a delay over 15 min was rejected, so the ride ended at Jancsár utca. Fixed with
       GROWN_DELAY_MAX_SECS (a delay may grow along the ride), timing at the stops when the
-      curve offset sticks, and EXTEND_GAP_SECS 300.
+      curve offset sticks, and EXTEND_GAP_SECS 300. Skipped once the day's Volánbusz
+      timetable is gone (feed:, 2026-11-29: the kept versions start on 11-28).
     user_id: 8
     date: 2026-11-25
+    feed: volanbusz
     expect:
       - line: '8069'
         board: Székesfehérvár, autóbusz-állomás
