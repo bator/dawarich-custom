@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); step 2 done (results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -235,6 +235,45 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
   here, so their ids differ from CT 139's.
 - **Not wired yet:** the Sidekiq cron schedule is empty, so nothing runs on its own before
   step 4.
+
+## Step 3 results (2026-11-29)
+
+- **Before the change:** PBS snapshot `ct/139/2026-11-29T09:00:56Z` (5 min 12 s).
+- **CT 139 Postgres:**
+  - `wal_level = logical`, `max_slot_wal_keep_size = 6GB`,
+    `listen_addresses = 'localhost,192.168.1.139'`;
+  - role `transit_repl` (LOGIN REPLICATION, read-only by default, SELECT on the published and
+    transit tables);
+  - one `pg_hba` line for 192.168.1.154.
+  - Restarted at 10:06. Postgres came back in 12 s; `dawarich-web`, `-web-local`, `-worker` and
+    the GTFS Discord bot restarted with it (`Requires=postgresql.service`).
+  - Health 200, logged-in smoke 16/0.
+- **Replication:** publication `transit_pub` (9 tables, column lists) feeds subscription
+  `transit_sub`. Initial sync done: 3 839 060 points, the same as the source.
+  - Replica `points`: 1 369 MB with indexes (600 MB heap), as calculated in step 0.
+  - Transit database 7.4 GB.
+- **Transit tables:** copied with one `pg_dump --data-only` snapshot in 317 s. All 18 row counts
+  equal CT 139's.
+- **Settings and logins:**
+  - `transit_user_settings` seeded from the GTFS, timezone and coverage keys of
+    `users.settings`, no third-party keys;
+  - the Keycloak account linked to Dawarich user 2.
+- **Tests:** `bin/transit-tests` 39/39, 128 assertions, the same as CT 139.
+- **`gtfs:match_cases`:** 66/74 on both CTs, with the same 8 failing cases. Two causes had to be
+  removed first:
+  1. PostGIS/GEOS/PROJ versions: CT 154 had the Debian builds. It now uses the same pgdg builds
+     as CT 139 (PostGIS 3.7.0, GEOS 3.15.1, PROJ 9.9.0); the bootstrap installs them.
+  2. The track pick hide logs. `MatchCases` uses `state/hidden-*.jsonl` to match picked days on
+     the original points. The state dir is copied to `/opt/transit/track-pick/state`, and the
+     path comes from `TRACK_PICK_DIR`. This one alone explained the 2 extra failures.
+- **Slot watch:** pve cron `transit-replication-check` every 15 min. Discord only on change.
+  First run `RESULT=OK`, retained WAL 14 kB, 6 GB of slot headroom.
+- **Seen on the way:** `volan-bus-delay-grows-in-jam-logger` (2026-11-25) fails on both CTs.
+  - Cause: the Volánbusz timetables kept now start on 11-28 and 11-29 (K4: active plus one
+    backup, each daily version starting on its download day), so no timetable covers 11-25.
+  - The kept live ride is unaffected.
+  - Fix: give the case `feed_key: volanbusz`, so it is skipped as `no_timetable` instead of
+    graded.
 
 ## Rollback
 
