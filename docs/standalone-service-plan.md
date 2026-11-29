@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 5b day map live on CT 154 (directions panel and corridor layer still to port; results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 5 done: pages, day map, directions panel and corridor layer live on CT 154 (results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -335,7 +335,14 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
   - stays from Dawarich visits.
 - **Atlas Caddy (CT 146)** now allows the transit origin for the Geoapify style and tiles
   (Bator's OK).
-- **Still to port:** the Atlas directions panel and the corridor layer.
+- **Ported later the same day (transit `19facab`):**
+  - the Atlas directions panel, now session-authenticated;
+  - the corridor layer.
+  - CT 154 joined the Atlas LAN allowlist (Bator's OK), which the parallel run's walk snapping
+    needed too.
+  - Smoke: 14 paths, 0 failures.
+- **Next:** step 6 (cutover) after 7 clean parity days, at the earliest with the 2026-12-06
+  run.
 
 ## Rollback
 
