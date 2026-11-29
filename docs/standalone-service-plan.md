@@ -1,7 +1,8 @@
 # Plan: the transit code as a standalone service
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
-below), nothing built yet. Goal: Dawarich in CT 139 runs **vanilla**
+below); step 1 done except the Keycloak client (CT 154 runs the skeleton at
+https://transit.local.crusand.org, repo OneDev `transit`). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
