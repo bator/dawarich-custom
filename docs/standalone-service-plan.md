@@ -2,7 +2,7 @@
 
 Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
 below); step 1 done (CT 154 runs the skeleton at https://transit.local.crusand.org
-with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 5b (own map) in design (results below). Goal: Dawarich in CT 139 runs **vanilla**
+with Keycloak login, repo OneDev `transit`); steps 2 and 3 done, step 4 (parallel run) running since 2026-11-29, step 5a (pages ported) done, step 5b day map live on CT 154 (directions panel and corridor layer still to port; results below). Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -323,6 +323,19 @@ removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes 
     translations.
   - Screenshots desktop and 375 px in `~/Git/temp/transit-ui-20261129/`.
   - Not checked in the app's browser pane: the WebGL network map (the pane has no WebGL).
+
+## Step 5b: day map (2026-11-29)
+
+- **Decision:** Bator picked "daily timeline + map" and accepted the preview.
+- **What was built:** `/transit/map` (transit `84e632d`). It covers what decision 2 took off
+  Dawarich's map:
+  - rides on the timetable line;
+  - walks;
+  - the raw GPS cut under them;
+  - stays from Dawarich visits.
+- **Atlas Caddy (CT 146)** now allows the transit origin for the Geoapify style and tiles
+  (Bator's OK).
+- **Still to port:** the Atlas directions panel and the corridor layer.
 
 ## Rollback
 
