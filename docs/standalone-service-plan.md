@@ -1,6 +1,7 @@
 # Plan: the transit code as a standalone service
 
-Status: proposal (2026-11-29), nothing built yet. Goal: Dawarich in CT 139 runs **vanilla**
+Status: decisions 1a, 2, 3 (replication) and 4 (pve) accepted 2026-11-29; step 0 done (results
+below), nothing built yet. Goal: Dawarich in CT 139 runs **vanilla**
 (no `ours/`, no `patches/`, no `restore_custom.py` after upgrades), and everything this repo adds
 lives in its own LXC with its own database and web UI.
 
@@ -120,13 +121,85 @@ Each step ends in something checkable; nothing in CT 139 changes before step 6.
    be empty for 7 consecutive days. The 90-day replay is run on CT 154 too and must match.
 5. **UI.** Port the `/transit` pages, settings and the Discord settings page to the service's
    layout; build the service map (decision 2). Preview first, logged-in smoke on every page.
-6. **Cutover.** Repoint the pve crons (`dawarich-gtfs-feed-sync.sh`, `dawarich-gtfs-mav-pfaedle.sh`),
-   the Atlas source sync, the HA/MOTIS readers and the Discord bot to CT 154; stop the GTFS jobs in
-   CT 139. Then a vanilla Dawarich update without `restore_custom.py`.
+6. **Cutover.** Repoint every consumer in the step 0 table to CT 154: the 11:30 MÁV chain, the
+   gtfs-scan, track pick (one cron, not two), the weekly report's transit part, the Atlas sync,
+   the Discord bot. Move the out-of-repo scripts into the `transit` repo. Stop the GTFS jobs in
+   CT 139, then run a vanilla Dawarich update without `restore_custom.py`.
 7. **Clean-up (each with its own OK).** Drop the custom tables from the Dawarich DB after a PBS
    backup (frees ~8.6 GB plus derived tables), remove the restore hook from the community-scripts
    update path, archive `dawarich-custom`, update the vault notes (`Homelab/Dawarich-custom.md`,
    a new `Homelab/Transit.md`).
+
+## Step 0 results (2026-11-29, read-only)
+
+### What the code reads from Dawarich
+
+- **`points`, 17 columns:** `id, user_id, timestamp, lonlat, accuracy, velocity, tracker_id,
+  anomaly, anomaly_override, track_id, import_id, source_id, topic, battery, city, country_name,
+  created_at`. The last six only feed the device report and the coverage card.
+- **`raw_data` is not needed.** Its only use is `raw_data ? 'track_pick'`, and those 50 436 points
+  are exactly the 22 770 `track_pick_copies.target_point_id` plus the 27 666 points with
+  `tracker_id = 'track-pick-gtfs'`. With decision 1a no new ones are written, so the set is fixed.
+- **`geodata` stays out.** It averages 1 504 bytes per row and is most of the 13 GB.
+- **Small upstream tables:**
+  - `point_sources` (120 rows);
+  - `tracks` (`id, user_id, start_at, end_at, dominant_mode`, 24 742 rows);
+  - `track_segments` (`id, track_id, transportation_mode, start_at, end_at`, 60 208 rows);
+  - `visits` (`id, user_id, place_id, status, started_at, ended_at, deleted_at`, 17 074 rows;
+    track pick segments);
+  - `places`, `tags` and `taggings` (privacy zones). Their exact columns are fixed in step 2.
+- **`users`: only `id, email`.** Do not replicate `settings`: it holds third-party keys
+  (`airtrail_api_key`, `immich_api_key`, `photoprism_api_key`), and `encrypted_password`,
+  `api_key` and the OTP columns are on the same row. The GTFS keys (`gtfs_enabled` for 7 users,
+  `gtfs_feed_keys`, `gtfs_min_confidence`) and `timezone` are copied once into the service's own
+  settings table and edited there from then on.
+
+### Replica size
+
+- The 17 columns average 120 bytes per row (1 % sample, 38 260 rows). Times 3 839 057 rows,
+  that is about 0.46 GB of column data.
+- Calculated, not yet measured: tuple overhead plus the needed indexes (`user_id, timestamp`;
+  `lonlat` GiST; pkey) come to about 1.5 GB. The real figure is measured after the initial sync
+  in step 3.
+- CT 154 disk: 40 GB on `local-lvm` (pve, 355 GB free). Contents: GTFS 8.6 GB, the replica,
+  the derived tables, and headroom for a feed import that keeps the backup version.
+
+### WAL on CT 139
+
+- **Settings today:** `wal_level = replica`, `max_replication_slots = 10`,
+  `max_wal_senders = 10`, `max_wal_size = 1GB`, **`max_slot_wal_keep_size = -1` (unlimited)**.
+- **WAL rate:** `pg_stat_wal` shows 470 GB in 52.2 days since 2026-10-08, an average of
+  **9.2 GB/day**. The 1.24 backfills (country names over all points, velocities) are in that
+  average; all Sidekiq queues were empty on 2026-11-29.
+- **Updates dominate, not inserts:** the `points` counters show 20.3 M updates against 224 k
+  inserts (about 4 900 new points a day in the last 7 days). Logical replication ships every
+  UPDATE of a published table, even when only an unpublished column (e.g. `geodata`) changed.
+- **Consequence:** CT 139 has 15 GB free. A stalled subscriber with an unlimited slot fills that
+  disk in under two days at the average rate and stops Dawarich's Postgres. Step 3 therefore
+  sets `max_slot_wal_keep_size` (proposed 6 GB) together with `wal_level = logical`, and adds a
+  slot-lag alert. An invalidated slot only costs a fresh initial sync.
+- **Baseline for a clean 24 h rate:** LSN `B9/C18E40D8` at 2026-11-29 09:21. To be measured
+  again before step 3.
+
+### Consumers outside this repo
+
+| Where | What | Uses |
+|---|---|---|
+| pve cron 11:30 `hungarian-transport-mav-daily.sh` | GitHub MÁV build → `dawarich-gtfs-mav-pfaedle.sh` | `gtfs:import_file[mav]` in CT 139, `/opt/dawarich/gtfs-transit` |
+| pve cron Sun 23:00 `hungarian-transport-gtfs-scan.py` | HA transport feed scan | CT 139 GTFS files |
+| pve cron 05:40 `dawarich-track-pick` | `pve-ct-exec 139 track-pick-daily.sh` | CT 139 `/opt/dawarich/track-pick` |
+| CT 139 root crontab 05:10 | the same `track-pick-daily.sh` | it runs **twice a day**; the 05:40 run finds "Már eldöntve" and posts nothing |
+| pve cron Mon 09:00 `dawarich-weekly-report.py` | weekly report | `http://192.168.1.139:3000` |
+| pve `cron-report-obsidian.py` | daily cron report | probes the CT 139 restore and backfill logs |
+| minipc `atlas-gtfs-sync.timer` (05:00), `atlas-gtfs-refresh.timer` (Sun 01:30) | Atlas transit sources | Dawarich's enabled feeds |
+| CT 139 `/opt/dawarich/scripts` | `gtfs-feed-sync.py`, `fetch-mav-gtfs.py`, `extract-pfaedle-tar.py`, `motis_client.rb`, old `apply-*.rb` snap scripts | not in any repo |
+| CT 139 `/opt/dawarich/accuracy-gate`, `/opt/dawarich/track-pick` | state of the accuracy gate and track pick | not in any repo |
+| CT 139 `/opt/dawarich-osrm` | marked `DISABLED`, but its `dawarich-osrm-restore.path` (watches `.app_version`) is the upgrade hook that ran the restore on 2026-11-28 | step 7 removes it |
+| CT 139 dirs | `gtfs/` 1.2 GB, `gtfs-feeds/` 325 MB, `gtfs-transit/` 134 MB | moved or dropped in step 6/7 |
+
+The 03:30 feed-sync and 04:20/05:30 MÁV cron lines are gone (merged into the 11:30 job on
+2026-11-15; `Gtfs::SyncAllFeedsJob` downloads the feeds itself). The MOTIS refresh scripts were
+removed from pve on 2026-11-12. The `dawarich-gtfs-feeds` skill still describes the old chain.
 
 ## Rollback
 
